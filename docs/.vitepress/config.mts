@@ -12,7 +12,8 @@ export default defineConfig({
       { text: '首页', link: '/' },
       { text: 'SQLi 速查', link: '/notes/sqli' },
       { text: 'Linux 与密码学', link: '/notes/linux-sec' },
-      { text: '.NET WPF 与 Wine', link: '/notes/dotnet-wpf-ci-wine' }
+      { text: '.NET WPF 与 Wine', link: '/notes/dotnet-wpf-ci-wine' },
+      { text: 'Electron 浮层', link: '/notes/electron-overlay-packaging' }
     ],
 
     sidebar: [
@@ -21,7 +22,8 @@ export default defineConfig({
         items: [
           { text: 'SQL 注入基础速查', link: '/notes/sqli' },
           { text: 'Linux ACL 与国密命令速查', link: '/notes/linux-sec' },
-          { text: '私有镜像、.NET WPF 与 Wine 备忘', link: '/notes/dotnet-wpf-ci-wine' }
+          { text: '私有镜像、.NET WPF 与 Wine 备忘', link: '/notes/dotnet-wpf-ci-wine' },
+          { text: 'Electron 透明浮层与打包备忘', link: '/notes/electron-overlay-packaging' }
         ]
       }
     ],
