@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 
 type PetKind = 'clawd' | 'hachimi'
 type PetBehavior = 'idle' | 'walk' | 'sleep' | 'happy'
@@ -7,11 +7,157 @@ type PetPose = 'idle0' | 'idle1' | 'walk0' | 'walk1' | 'happy' | 'sleep'
 type EmoteKind = 'heart' | 'star' | 'spark' | 'zzz'
 type ViewMode = 0 | 1 | 2 // 0 = both, 1 = hachimi only, 2 = clawd only
 
-interface PetState {
+const STORAGE_COLLAPSED = 'xianbei-pixel-pets-collapsed'
+const STORAGE_MODE = 'xianbei-pixel-pets-mode'
+
+const CLAWD_W = 48
+const CLAWD_H = 42
+const HACHIMI_W = 64
+const HACHIMI_H = 64
+const MARGIN_X = 16
+const RIGHT_CLEARANCE = 96
+const HAPPY_TICKS = 11
+const BUBBLE_TICKS = 34
+
+const CLAWD_PALETTE: Record<string, string> = {
+  O: '#D97757',
+  H: '#E89578',
+  S: '#B5583B',
+  E: '#1D1815',
+  M: '#FFD166',
+  Z: '#94A3B8'
+}
+
+const CLAWD_SPRITES: Record<PetPose, string[]> = {
+  idle0: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO.OO..OO.OO..',
+    '..SS.SS..SS.SS..'
+  ],
+  idle1: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OEEOOOOOOEEO..',
+    'OOOOOOOOOOOOOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO.OO..OO.OO..',
+    '..SS.SS..SS.SS..'
+  ],
+  walk0: [
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '.OO..OO..OO..OO.',
+    '.SS..OO..OO..SS.',
+    '.....SS..SS.....'
+  ],
+  walk1: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO..OO.OO..OO.',
+    '..SS.........SS.'
+  ],
+  happy: [
+    '.......MM.......',
+    '......MMMM......',
+    'OOHHHHHHHHHHHHOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OEOOOOOOOEOO..',
+    '..EOEOOOOOEOEO..',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '.OO.OO....OO.OO.',
+    '.SS.SS....SS.SS.',
+    '................',
+    '................'
+  ],
+  sleep: [
+    '...........ZZZ..',
+    '............Z...',
+    '...........ZZZ..',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OEEOOOOOOEEO..',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '...SS.SS.SS.SS..'
+  ]
+}
+
+const HACHIMI_QUOTES = [
+  '哼，看笔记要认真记，别光戳本小姐的猫耳！',
+  '喵……才不是专门蹲在网页底边陪你刷题的！',
+  '额度用完了？接下来替你干活的是——哈基米！',
+  '命令别只会复制粘贴，参数原理搞清楚了没？',
+  '代码跑不通先看日志再抓狂，笨蛋。'
+]
+
+const CLAWD_QUOTES = [
+  '*boop* 正在网页底边散步思考人生...',
+  '只要不删库，今天也是和平的一天！',
+  '旁边的蓝紫猫猫嘴超硬，但干活挺靠谱的。',
+  '0 errors, 0 warnings · 摸鱼巡逻中',
+  'Ctrl+C 救不了的问题，去喝口水再回来？'
+]
+
+const DUO_QUOTES = [
+  '哈基米：看路啊橘方块！ / Clawd：*beep*',
+  '双宠底边值班中：小鱼干管够，Token 也管够。',
+  'Clawd 递来一杯热茶，哈基米别过脸收下了。'
+]
+
+interface PetReactive {
   kind: PetKind
+  width: number
+  height: number
+  walkSpeed: number
   behavior: PetBehavior
   x: number
   targetX: number
+  hopY: number
   flipX: boolean
   ticksRemaining: number
   happyTick: number
@@ -20,339 +166,218 @@ interface PetState {
   emoteTicks: number
 }
 
-const STORAGE_COLLAPSED = 'xianbei-pixel-pets-collapsed'
-const STORAGE_MODE = 'xianbei-pixel-pets-mode'
-
-const CANVAS_W = 168
-const CANVAS_H = 54
-const SPRITE_W = 16
-const SPRITE_H = 14
-const SCALE = 3
-const PET_W = SPRITE_W * SCALE // 48
-const PET_H = SPRITE_H * SCALE // 42
-const MARGIN_X = 4
-const WALK_SPEED = 2.2
-const HAPPY_TICKS = 10
-
-const PALETTE: Record<string, string> = {
-  O: '#D97757',
-  H: '#E89578',
-  S: '#B5583B',
-  E: '#1D1815',
-  K: '#2B2440',
-  W: '#F7F5FC',
-  G: '#DDD7EC',
-  P: '#F9A8D4',
-  C: '#38BDF8',
-  L: '#FFFFFF',
-  Y: '#FACC15',
-  N: '#7C3AED',
-  R: '#FF6B9D',
-  M: '#FFD166',
-  Z: '#94A3B8'
-}
-
-const SPRITES: Record<PetKind, Record<PetPose, string[]>> = {
-  clawd: {
-    idle0: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO.OO..OO.OO..',
-      '..SS.SS..SS.SS..'
-    ],
-    idle1: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OEEOOOOOOEEO..',
-      'OOOOOOOOOOOOOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO.OO..OO.OO..',
-      '..SS.SS..SS.SS..'
-    ],
-    walk0: [
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '.OO..OO..OO..OO.',
-      '.SS..OO..OO..SS.',
-      '.....SS..SS.....'
-    ],
-    walk1: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO..OO.OO..OO.',
-      '..SS.........SS.'
-    ],
-    happy: [
-      '.......MM.......',
-      '......MMMM......',
-      'OOHHHHHHHHHHHHOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OEOOOOOOOEOO..',
-      '..EOEOOOOOEOEO..',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '.OO.OO....OO.OO.',
-      '.SS.SS....SS.SS.',
-      '................',
-      '................'
-    ],
-    sleep: [
-      '...........ZZZ..',
-      '............Z...',
-      '...........ZZZ..',
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OEEOOOOOOEEO..',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '...SS.SS.SS.SS..'
-    ]
-  },
-  hachimi: {
-    idle0: [
-      '................',
-      '...KK.....KK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWLCWWWLCWK...',
-      '..KWCCWWWCCWK...',
-      '..KPWWWKWWPWK...',
-      '...KWWNNNWWK....',
-      '.KKKWWWWWWWK....',
-      'KWKKWWWWWWGK....',
-      '.KK.KWWWWWGK....',
-      '....KWWKWWGK....',
-      '....KKK.KKKK....'
-    ],
-    idle1: [
-      '................',
-      '...KK.....KK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWKKWWWKKWK...',
-      '..KPWWWKWWPWK...',
-      '.KKKWWNNNWWK....',
-      'KWKKWWWWWWWK....',
-      '.KK.KWWWWWGK....',
-      '....KWWWWWGK....',
-      '....KWWKWWGK....',
-      '....KKK.KKKK....'
-    ],
-    walk0: [
-      '................',
-      '...KK.....KK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWLCWWWLCWK...',
-      '..KWCCWWWCCWK...',
-      '..KPWWWKWWPWK...',
-      '.KKKWWNNNWWK....',
-      'KWKKWWWWWWWK....',
-      '.KK.KWWWWWGK....',
-      '...KWWWWWWGK....',
-      '...KWWK..KWGK...',
-      '...KKK....KKK...'
-    ],
-    walk1: [
-      '...KK.....KK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWLCWWWLCWK...',
-      '..KWCCWWWCCWK...',
-      '..KPWWWKWWPWK...',
-      '...KWWNNNWWK....',
-      '.KKKWWWWWWWK....',
-      'KWKKWWWWWWGK....',
-      '.KK.KWWWWWGK....',
-      '....KWWWWWGK....',
-      '.....KWWKWWK....',
-      '.....KKK.KKK....'
-    ],
-    happy: [
-      '.......YY.......',
-      '...KK.YYYYKK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWWKWWWKWWK...',
-      '..KWKWKWKWKWK...',
-      '..KPWWWKWWPWK...',
-      '.KKKWWNNNWWK....',
-      'KWKKWWWWWWWK....',
-      '.KK.KWWWWWGK....',
-      '...KWWK..KWGK...',
-      '...KKK....KKK...',
-      '................'
-    ],
-    sleep: [
-      '...........ZZZ..',
-      '............Z...',
-      '...........ZZZ..',
-      '................',
-      '................',
-      '................',
-      '...KK.....KK....',
-      '..KWPK...KPWY...',
-      '..KWWKKKKKWWK...',
-      '..KWWWWWWWWWK...',
-      '..KWKKWWWKKWK...',
-      '.KKPWWWKWWPWKK..',
-      'KWKWWWWNNNWWGWK.',
-      '.KKKKKKKKKKKKK..'
-    ]
-  }
-}
-
-const EMOTES: Record<EmoteKind, string[]> = {
-  heart: ['.RR.RR', 'RRRRRR', 'RRRRRR', '.RRRR.', '..RR..', '......'],
-  star: ['..YY..', '..YY..', 'YYYYYY', '.YYYY.', '.Y..Y.', '......'],
-  spark: ['..MM..', '..MM..', 'MMMMMM', '..MM..', '..MM..', '......'],
-  zzz: ['..ZZZZ', '....Z.', 'ZZZ...', '.Z....', 'ZZZZ..', '......']
-}
-
-const HACHIMI_QUOTES = [
-  '哼，看笔记要认真记，别光戳猫猫！',
-  '喵……才不是陪你刷题才蹲在这里的。',
-  '代码跑不通？先看日志再抓狂。',
-  '哈基米巡逻中 · 博客一切正常。',
-  '命令别只会复制粘贴，参数含义记牢了没有？'
-]
-
-const CLAWD_QUOTES = [
-  '*boop* 正在假装思考人生 (Thinking...)',
-  '只要不删库，今天也是和平的一天！',
-  '旁边的猫猫嘴好硬，但查 Bug 真快。',
-  '0 errors, 0 warnings · 摸鱼中',
-  'Ctrl+C 救不了的问题，去喝口水再回来？'
-]
-
-const DUO_QUOTES = [
-  '（路过）哈基米：看路啊橘方块！ / Clawd：*beep*',
-  '双宠值班中：小鱼干管够，Token 也管够。',
-  'Clawd 递来一杯热茶，哈基米别过脸喝了一口。'
-]
-
-const STARS = [
-  { x: 16, y: 7, c: '#FACC15', a: 0.45 },
-  { x: 64, y: 12, c: '#38BDF8', a: 0.4 },
-  { x: 112, y: 6, c: '#FFFFFF', a: 0.35 },
-  { x: 148, y: 11, c: '#E89578', a: 0.4 }
-]
-
-const canvasRef = ref<HTMLCanvasElement | null>(null)
+const clawdCanvasRef = ref<HTMLCanvasElement | null>(null)
 const collapsed = ref(false)
 const mode = ref<ViewMode>(0)
-const speaker = ref('哈基米：')
-const speakerColor = ref('#38BDF8')
-const speech = ref('哼，小窝上线了，写累了就来看看。')
+const viewportW = ref(1200)
 
-const modeLabel = computed(() => {
-  if (mode.value === 1) return '仅猫猫'
-  if (mode.value === 2) return '仅Clawd'
-  return '双宠'
+const bubble = reactive<{
+  visible: boolean
+  owner: PetKind | 'duo'
+  speaker: string
+  speakerColor: string
+  borderColor: string
+  text: string
+  ticks: number
+}>({
+  visible: false,
+  owner: 'hachimi',
+  speaker: '',
+  speakerColor: '#C4B5FD',
+  borderColor: 'rgba(139, 92, 246, 0.72)',
+  text: '',
+  ticks: 0
 })
 
-const clawd: PetState = {
+const clawd = reactive<PetReactive>({
   kind: 'clawd',
+  width: CLAWD_W,
+  height: CLAWD_H,
+  walkSpeed: 2.8,
   behavior: 'idle',
-  x: 18,
-  targetX: 18,
+  x: 120,
+  targetX: 120,
+  hopY: 0,
   flipX: false,
-  ticksRemaining: 22,
+  ticksRemaining: 24,
   happyTick: 0,
   animTick: 0,
   emote: null,
   emoteTicks: 0
-}
+})
 
-const hachimi: PetState = {
+const hachimi = reactive<PetReactive>({
   kind: 'hachimi',
+  width: HACHIMI_W,
+  height: HACHIMI_H,
+  walkSpeed: 3.4,
   behavior: 'idle',
-  x: 100,
-  targetX: 100,
+  x: 780,
+  targetX: 780,
+  hopY: 0,
   flipX: true,
-  ticksRemaining: 16,
+  ticksRemaining: 18,
   happyTick: 0,
   animTick: 0,
   emote: null,
   emoteTicks: 0
-}
+})
+
+const showHachimi = computed(() => mode.value === 0 || mode.value === 1)
+const showClawd = computed(() => mode.value === 0 || mode.value === 2)
+
+const modeShortLabel = computed(() => {
+  if (mode.value === 1) return '猫'
+  if (mode.value === 2) return '橘'
+  return '双'
+})
+
+const hachimiSrc = computed(() => {
+  if (hachimi.behavior === 'happy') return '/pets/hachimi_happy.png'
+  if (hachimi.behavior === 'sleep') return '/pets/hachimi_sleep.png'
+  if (hachimi.behavior === 'walk') {
+    return Math.floor(hachimi.animTick / 2) % 2 === 0 ? '/pets/hachimi_idle.png' : '/pets/hachimi_walk.png'
+  }
+  return '/pets/hachimi_idle.png'
+})
+
+const hachimiStyle = computed(() => ({
+  left: `${Math.round(hachimi.x)}px`,
+  bottom: '1px',
+  transform: `translateY(${-Math.round(hachimi.hopY)}px)${hachimi.flipX ? ' scaleX(-1)' : ''}`
+}))
+
+const clawdStyle = computed(() => ({
+  left: `${Math.round(clawd.x)}px`,
+  bottom: '2px',
+  transform: `translateY(${-Math.round(clawd.hopY)}px)`
+}))
+
+const bubbleStyle = computed(() => {
+  const anchor = bubble.owner === 'clawd' ? clawd : hachimi
+  const approxW = 228
+  const centerX = anchor.x + anchor.width * 0.5
+  const maxLeft = Math.max(12, viewportW.value - approxW - 12)
+  const left = Math.max(12, Math.min(maxLeft, centerX - approxW * 0.5))
+  const bottom = anchor.height + anchor.hopY + 10
+  return {
+    left: `${Math.round(left)}px`,
+    bottom: `${Math.round(bottom)}px`,
+    borderColor: bubble.borderColor
+  }
+})
 
 let timerId: number | null = null
-let duoCooldown = 36
+let duoCooldown = 40
 let reducedMotion = false
+let lastClawdPose: PetPose | null = null
 
-function clampX(x: number): number {
-  return Math.max(MARGIN_X, Math.min(CANVAS_W - PET_W - MARGIN_X, x))
+function maxPetX(petWidth: number): number {
+  return Math.max(MARGIN_X, viewportW.value - petWidth - RIGHT_CLEARANCE)
 }
 
-function showClawd(): boolean {
-  return mode.value === 0 || mode.value === 2
-}
-
-function showHachimi(): boolean {
-  return mode.value === 0 || mode.value === 1
+function clampX(x: number, petWidth: number): number {
+  return Math.max(MARGIN_X, Math.min(maxPetX(petWidth), x))
 }
 
 function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-function setDialogue(who: string, color: string, text: string) {
-  speaker.value = who
-  speakerColor.value = color
-  speech.value = text
+function emoteSymbol(emote: EmoteKind | null): string {
+  switch (emote) {
+    case 'heart':
+      return '♥'
+    case 'star':
+      return '★'
+    case 'spark':
+      return '✦'
+    case 'zzz':
+      return 'Zzz'
+    default:
+      return ''
+  }
 }
 
-function stepPet(pet: PetState) {
+function emoteColor(emote: EmoteKind | null): string {
+  switch (emote) {
+    case 'heart':
+      return '#FF6B9D'
+    case 'star':
+      return '#FACC15'
+    case 'spark':
+      return '#FFD166'
+    case 'zzz':
+      return '#94A3B8'
+    default:
+      return '#FFFFFF'
+  }
+}
+
+function emoteStyle(pet: PetReactive) {
+  const floatUp = (10 - Math.min(10, pet.emoteTicks)) * 0.7
+  return {
+    left: `${Math.round(pet.x + pet.width * 0.5 - 8)}px`,
+    bottom: `${Math.round(pet.height + pet.hopY + 2 + floatUp)}px`,
+    color: emoteColor(pet.emote)
+  }
+}
+
+function showSpeech(
+  owner: PetKind | 'duo',
+  speaker: string,
+  speakerColor: string,
+  borderColor: string,
+  text: string
+) {
+  bubble.owner = owner
+  bubble.speaker = speaker
+  bubble.speakerColor = speakerColor
+  bubble.borderColor = borderColor
+  bubble.text = text
+  bubble.ticks = BUBBLE_TICKS
+  bubble.visible = true
+}
+
+function drawClawd(force = false) {
+  const canvas = clawdCanvasRef.value
+  if (!canvas || collapsed.value || !showClawd.value) return
+  const pose: PetPose =
+    clawd.behavior === 'happy'
+      ? 'happy'
+      : clawd.behavior === 'sleep'
+        ? 'sleep'
+        : clawd.behavior === 'walk'
+          ? Math.floor(clawd.animTick / 2) % 2 === 0
+            ? 'walk0'
+            : 'walk1'
+          : clawd.animTick % 18 >= 15
+            ? 'idle1'
+            : 'idle0'
+
+  if (!force && pose === lastClawdPose) return
+  lastClawdPose = pose
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.imageSmoothingEnabled = false
+  ctx.clearRect(0, 0, CLAWD_W, CLAWD_H)
+
+  const rows = CLAWD_SPRITES[pose]
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y]
+    for (let x = 0; x < row.length; x++) {
+      const sym = row[x]
+      if (sym === '.') continue
+      const color = CLAWD_PALETTE[sym]
+      if (!color) continue
+      ctx.fillStyle = color
+      ctx.fillRect(x * 3, y * 3, 3, 3)
+    }
+  }
+}
+
+function stepPet(pet: PetReactive) {
   pet.animTick++
   if (pet.emoteTicks > 0) {
     pet.emoteTicks--
@@ -361,235 +386,149 @@ function stepPet(pet: PetState) {
 
   if (pet.behavior === 'happy') {
     pet.happyTick++
+    const p = Math.min(1, pet.happyTick / HAPPY_TICKS)
+    pet.hopY = Math.sin(p * Math.PI) * 16
     if (pet.happyTick >= HAPPY_TICKS) {
       pet.behavior = 'idle'
       pet.happyTick = 0
-      pet.ticksRemaining = 18 + Math.floor(Math.random() * 18)
+      pet.hopY = 0
+      pet.ticksRemaining = 20 + Math.floor(Math.random() * 20)
     }
     return
   }
 
   if (reducedMotion) {
     pet.behavior = 'idle'
+    pet.hopY = 0
     return
   }
 
   if (pet.behavior === 'walk') {
     const diff = pet.targetX - pet.x
-    if (Math.abs(diff) <= WALK_SPEED) {
-      pet.x = clampX(pet.targetX)
+    if (Math.abs(diff) <= pet.walkSpeed) {
+      pet.x = clampX(pet.targetX, pet.width)
       pet.behavior = 'idle'
-      pet.ticksRemaining = 20 + Math.floor(Math.random() * 24)
+      pet.hopY = 0
+      pet.ticksRemaining = 24 + Math.floor(Math.random() * 32)
     } else {
       const dir = Math.sign(diff)
-      pet.x = clampX(pet.x + dir * WALK_SPEED)
-      pet.flipX = pet.kind === 'hachimi' && dir < 0
+      pet.x = clampX(pet.x + dir * pet.walkSpeed, pet.width)
+      if (pet.kind === 'hachimi') {
+        pet.flipX = dir < 0
+      }
+      pet.hopY = Math.floor(pet.animTick / 2) % 2 === 1 ? 2 : 0
     }
     return
   }
 
   if (pet.behavior === 'sleep') {
+    pet.hopY = 0
     pet.ticksRemaining--
     if (pet.ticksRemaining % 14 === 13) {
       pet.emote = 'zzz'
-      pet.emoteTicks = 8
+      pet.emoteTicks = 9
     }
     if (pet.ticksRemaining <= 0) {
       pet.behavior = 'idle'
-      pet.ticksRemaining = 16 + Math.floor(Math.random() * 20)
+      pet.ticksRemaining = 20 + Math.floor(Math.random() * 22)
     }
     return
   }
 
+  // Idle subtle breath
+  pet.hopY = pet.kind === 'hachimi' && Math.floor(pet.animTick / 4) % 2 === 1 ? 1 : 0
   pet.ticksRemaining--
   if (pet.ticksRemaining <= 0) {
+    const mx = maxPetX(pet.width)
     const roll = Math.random() * 100
-    if (roll < 62) {
-      let nextX = MARGIN_X + Math.random() * (CANVAS_W - PET_W - MARGIN_X * 2)
-      if (Math.abs(nextX - pet.x) < 20) {
-        nextX = pet.x < CANVAS_W * 0.45 ? CANVAS_W - PET_W - 10 : 10
+    if (roll < 64 && mx > MARGIN_X + 30) {
+      let nextX = MARGIN_X + Math.random() * (mx - MARGIN_X)
+      if (Math.abs(nextX - pet.x) < 42) {
+        nextX = pet.x < mx * 0.5 ? mx - 24 : MARGIN_X + 24
       }
-      pet.targetX = clampX(nextX)
+      pet.targetX = clampX(nextX, pet.width)
       pet.behavior = 'walk'
-      pet.ticksRemaining = 50
+      pet.ticksRemaining = 90
     } else if (roll < 84) {
       pet.behavior = 'sleep'
-      pet.ticksRemaining = 32 + Math.floor(Math.random() * 26)
+      pet.hopY = 0
+      pet.ticksRemaining = 36 + Math.floor(Math.random() * 30)
       pet.emote = 'zzz'
-      pet.emoteTicks = 8
+      pet.emoteTicks = 10
     } else {
       pet.behavior = 'idle'
-      pet.ticksRemaining = 18 + Math.floor(Math.random() * 18)
+      pet.ticksRemaining = 20 + Math.floor(Math.random() * 22)
     }
   }
 }
 
 function checkDuo() {
-  if (reducedMotion || !showClawd() || !showHachimi()) return
+  if (reducedMotion || !showClawd.value || !showHachimi.value) return
   if (clawd.behavior === 'happy' || hachimi.behavior === 'happy') return
-  if (Math.abs(clawd.x - hachimi.x) > 48 || duoCooldown > 0) return
 
-  duoCooldown = 100
-  setDialogue('双宠：', 'var(--vp-c-brand-1)', pickRandom(DUO_QUOTES))
+  const cCenter = clawd.x + clawd.width * 0.5
+  const hCenter = hachimi.x + hachimi.width * 0.5
+  if (Math.abs(cCenter - hCenter) > 54 || duoCooldown > 0) return
+
+  duoCooldown = 130
   hachimi.emote = 'star'
-  hachimi.emoteTicks = 9
+  hachimi.emoteTicks = 10
   clawd.emote = 'heart'
-  clawd.emoteTicks = 9
+  clawd.emoteTicks = 10
+  showSpeech('duo', '双宠：', '#FACC15', 'rgba(250, 204, 21, 0.72)', pickRandom(DUO_QUOTES))
 
   if (clawd.x <= hachimi.x) {
-    clawd.targetX = clampX(clawd.x - 28)
-    hachimi.targetX = clampX(hachimi.x + 28)
+    clawd.targetX = clampX(clawd.x - 64, clawd.width)
+    hachimi.targetX = clampX(hachimi.x + 64, hachimi.width)
   } else {
-    clawd.targetX = clampX(clawd.x + 28)
-    hachimi.targetX = clampX(hachimi.x - 28)
+    clawd.targetX = clampX(clawd.x + 64, clawd.width)
+    hachimi.targetX = clampX(hachimi.x - 64, hachimi.width)
   }
   clawd.behavior = 'walk'
   hachimi.behavior = 'walk'
 }
 
-function resolvePose(pet: PetState): PetPose {
-  if (pet.behavior === 'happy') return 'happy'
-  if (pet.behavior === 'sleep') return 'sleep'
-  if (pet.behavior === 'walk') return Math.floor(pet.animTick / 2) % 2 === 0 ? 'walk0' : 'walk1'
-  return pet.animTick % 18 >= 15 ? 'idle1' : 'idle0'
-}
-
-function drawGrid(
-  ctx: CanvasRenderingContext2D,
-  rows: string[],
-  ox: number,
-  oy: number,
-  pxSize: number,
-  flipX: boolean
-) {
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y]
-    const len = row.length
-    for (let x = 0; x < len; x++) {
-      const sym = row[flipX ? len - 1 - x : x]
-      if (sym === '.') continue
-      const color = PALETTE[sym]
-      if (!color) continue
-      ctx.fillStyle = color
-      ctx.fillRect(ox + x * pxSize, oy + y * pxSize, pxSize, pxSize)
-    }
-  }
-}
-
-function drawPet(ctx: CanvasRenderingContext2D, pet: PetState) {
-  const pose = resolvePose(pet)
-  const baseY = CANVAS_H - PET_H - 3
-  let hop = 0
-  if (pet.behavior === 'happy') {
-    const progress = Math.min(1, pet.happyTick / HAPPY_TICKS)
-    hop = Math.sin(progress * Math.PI) * 8
-  } else if (pet.behavior === 'walk' && Math.floor(pet.animTick / 2) % 2 === 1) {
-    hop = 1.5
-  }
-
-  const drawX = Math.round(pet.x)
-  const drawY = Math.round(Math.max(1, baseY - hop))
-  drawGrid(ctx, SPRITES[pet.kind][pose], drawX, drawY, SCALE, pet.flipX)
-
-  if (pet.emote && pet.emoteTicks > 0) {
-    const ex = Math.round(drawX + (pet.kind === 'hachimi' ? 32 : 2))
-    const ey = Math.round(Math.max(1, drawY - 4 - (9 - Math.min(9, pet.emoteTicks)) * 0.4))
-    drawGrid(ctx, EMOTES[pet.emote], ex, ey, 2, false)
-  }
-}
-
-function renderScene() {
-  const canvas = canvasRef.value
-  if (!canvas || collapsed.value) return
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-
-  ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H)
-
-  // Night sky stars
-  for (const star of STARS) {
-    ctx.save()
-    ctx.globalAlpha = star.a
-    ctx.fillStyle = star.c
-    ctx.fillRect(star.x, star.y, 2, 2)
-    ctx.restore()
-  }
-
-  // Pixel grass/turf bar
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.35)'
-  ctx.fillRect(0, CANVAS_H - 6, CANVAS_W, 1)
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.45)'
-  ctx.fillRect(0, CANVAS_H - 5, CANVAS_W, 5)
-
-  if (showClawd()) drawPet(ctx, clawd)
-  if (showHachimi()) drawPet(ctx, hachimi)
-}
-
-function triggerHappy(pet: PetState, emote: EmoteKind) {
+function triggerHappy(pet: PetReactive, emote: EmoteKind) {
   pet.behavior = 'happy'
   pet.happyTick = 0
+  pet.hopY = 2
   pet.emote = emote
-  pet.emoteTicks = 11
-  renderScene()
+  pet.emoteTicks = 12
+  if (pet.kind === 'clawd') drawClawd(true)
 }
 
-function handleCanvasClick(evt: MouseEvent) {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  const rect = canvas.getBoundingClientRect()
-  const clickX = ((evt.clientX - rect.left) / rect.width) * CANVAS_W
+function clickHachimi() {
+  triggerHappy(hachimi, Math.random() < 0.5 ? 'star' : 'heart')
+  showSpeech(
+    'hachimi',
+    '哈基米：',
+    '#C4B5FD',
+    'rgba(139, 92, 246, 0.75)',
+    pickRandom(HACHIMI_QUOTES)
+  )
+}
 
-  const hitHachimi = showHachimi() && clickX >= hachimi.x && clickX <= hachimi.x + PET_W
-  const hitClawd = showClawd() && clickX >= clawd.x && clickX <= clawd.x + PET_W
+function clickClawd() {
+  triggerHappy(clawd, Math.random() < 0.5 ? 'spark' : 'heart')
+  showSpeech(
+    'clawd',
+    'Clawd：',
+    '#E89578',
+    'rgba(217, 119, 87, 0.75)',
+    pickRandom(CLAWD_QUOTES)
+  )
+}
 
-  if (hitHachimi && hitClawd) {
-    const distH = Math.abs(clickX - (hachimi.x + PET_W * 0.5))
-    const distC = Math.abs(clickX - (clawd.x + PET_W * 0.5))
-    if (distH <= distC) {
-      triggerHappy(hachimi, Math.random() < 0.5 ? 'star' : 'heart')
-      setDialogue('哈基米：', '#38BDF8', pickRandom(HACHIMI_QUOTES))
-    } else {
-      triggerHappy(clawd, Math.random() < 0.5 ? 'spark' : 'heart')
-      setDialogue('Clawd：', '#E89578', pickRandom(CLAWD_QUOTES))
-    }
-    return
-  }
+function feedPets() {
+  if (showHachimi.value) triggerHappy(hachimi, 'heart')
+  if (showClawd.value) triggerHappy(clawd, 'heart')
 
-  if (hitHachimi) {
-    triggerHappy(hachimi, Math.random() < 0.5 ? 'star' : 'heart')
-    setDialogue('哈基米：', '#38BDF8', pickRandom(HACHIMI_QUOTES))
-    return
-  }
-
-  if (hitClawd) {
-    triggerHappy(clawd, Math.random() < 0.5 ? 'spark' : 'heart')
-    setDialogue('Clawd：', '#E89578', pickRandom(CLAWD_QUOTES))
-    return
-  }
-
-  const baseTarget = clampX(clickX - PET_W * 0.5)
-  if (reducedMotion) {
-    if (showClawd()) clawd.x = clampX(baseTarget - (showHachimi() ? 20 : 0))
-    if (showHachimi()) hachimi.x = clampX(baseTarget + (showClawd() ? 20 : 0))
-    renderScene()
-    return
-  }
-
-  if (showClawd() && showHachimi()) {
-    clawd.targetX = clampX(baseTarget - 22)
-    hachimi.targetX = clampX(baseTarget + 22)
-    clawd.behavior = 'walk'
-    hachimi.behavior = 'walk'
-    setDialogue('小窝：', 'var(--vp-c-brand-1)', '两只跟班正在往那边溜达！')
-  } else if (showHachimi()) {
-    hachimi.targetX = baseTarget
-    hachimi.behavior = 'walk'
-    setDialogue('哈基米：', '#38BDF8', '本小姐勉强过去瞧一眼。')
-  } else if (showClawd()) {
-    clawd.targetX = baseTarget
-    clawd.behavior = 'walk'
-    setDialogue('Clawd：', '#E89578', 'Moving to target coordinates...')
+  if (showHachimi.value && showClawd.value) {
+    showSpeech('duo', '投喂：', '#FACC15', 'rgba(250, 204, 21, 0.72)', '猫猫收下了小鱼干，Clawd 吞掉了一把 Token！')
+  } else if (showHachimi.value) {
+    showSpeech('hachimi', '哈基米：', '#C4B5FD', 'rgba(139, 92, 246, 0.75)', '咳……这盒小鱼干勉强及格吧！')
+  } else {
+    showSpeech('clawd', 'Clawd：', '#E89578', 'rgba(217, 119, 87, 0.75)', '+10000 Context Tokens! 干劲满满！')
   }
 }
 
@@ -603,52 +542,68 @@ function cycleMode() {
 
   if (mode.value === 1) {
     triggerHappy(hachimi, 'star')
-    setDialogue('哈基米：', '#38BDF8', '清场完毕，现在只留本小姐值班！')
+    showSpeech('hachimi', '哈基米：', '#C4B5FD', 'rgba(139, 92, 246, 0.75)', '清场了！现在只留本小姐陪你看文章。')
   } else if (mode.value === 2) {
     triggerHappy(clawd, 'spark')
-    setDialogue('Clawd：', '#E89578', 'Solo mode · 独自巡逻博客角落。')
+    showSpeech('clawd', 'Clawd：', '#E89578', 'rgba(217, 119, 87, 0.75)', 'Solo mode · 独自巡逻页脚中。')
+    requestAnimationFrame(() => drawClawd(true))
   } else {
     triggerHappy(hachimi, 'heart')
     triggerHappy(clawd, 'heart')
-    setDialogue('双宠：', 'var(--vp-c-brand-1)', '哈基米 & Clawd 已全员上岗！')
-  }
-}
-
-function feedPets() {
-  if (showHachimi()) triggerHappy(hachimi, 'heart')
-  if (showClawd()) triggerHappy(clawd, 'heart')
-
-  if (showHachimi() && showClawd()) {
-    setDialogue('投喂：', 'var(--vp-c-brand-1)', '猫猫收下了小鱼干，Clawd 吞了一把 Token！')
-  } else if (showHachimi()) {
-    setDialogue('哈基米：', '#38BDF8', '咳……这盒小鱼干我勉为其难收下了。')
-  } else {
-    setDialogue('Clawd：', '#E89578', '+10000 Context Tokens! 干劲满满！')
+    showSpeech('duo', '双宠：', '#FACC15', 'rgba(250, 204, 21, 0.72)', '哈基米 & Clawd 已在底边重新集结！')
+    requestAnimationFrame(() => drawClawd(true))
   }
 }
 
 function setCollapsed(next: boolean) {
   collapsed.value = next
+  if (next) bubble.visible = false
   try {
     window.localStorage.setItem(STORAGE_COLLAPSED, next ? '1' : '0')
   } catch {
     // ignore storage errors
   }
   if (!next) {
-    requestAnimationFrame(renderScene)
+    requestAnimationFrame(() => drawClawd(true))
   }
+}
+
+function handleResize() {
+  viewportW.value = window.innerWidth || 1200
+  clawd.x = clampX(clawd.x, clawd.width)
+  clawd.targetX = clampX(clawd.targetX, clawd.width)
+  hachimi.x = clampX(hachimi.x, hachimi.width)
+  hachimi.targetX = clampX(hachimi.targetX, hachimi.width)
 }
 
 function tick() {
   if (collapsed.value) return
   if (duoCooldown > 0) duoCooldown--
-  if (showClawd()) stepPet(clawd)
-  if (showHachimi()) stepPet(hachimi)
+
+  if (showClawd.value) {
+    stepPet(clawd)
+    drawClawd(false)
+  }
+  if (showHachimi.value) {
+    stepPet(hachimi)
+  }
+
   checkDuo()
-  renderScene()
+
+  if (bubble.visible && bubble.ticks > 0) {
+    bubble.ticks--
+    if (bubble.ticks === 0) bubble.visible = false
+  }
 }
 
 onMounted(() => {
+  viewportW.value = window.innerWidth || 1200
+  clawd.x = clampX(viewportW.value * 0.22, clawd.width)
+  clawd.targetX = clawd.x
+  hachimi.x = clampX(viewportW.value * 0.72, hachimi.width)
+  hachimi.targetX = hachimi.x
+  hachimi.flipX = hachimi.x > clawd.x
+
   try {
     collapsed.value = window.localStorage.getItem(STORAGE_COLLAPSED) === '1'
     const savedMode = Number(window.localStorage.getItem(STORAGE_MODE))
@@ -660,11 +615,13 @@ onMounted(() => {
   }
 
   reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  renderScene()
-  timerId = window.setInterval(tick, 140)
+  window.addEventListener('resize', handleResize, { passive: true })
+  requestAnimationFrame(() => drawClawd(true))
+  timerId = window.setInterval(tick, 130)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
   if (timerId !== null) {
     window.clearInterval(timerId)
     timerId = null
@@ -673,202 +630,196 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="pixel-pets-root" aria-label="像素小窝">
+  <div class="pixel-roam-layer" aria-label="桌面像素宠物">
+    <template v-if="!collapsed">
+      <!-- Hachimi (Bilibili pixel chibi) -->
+      <img
+        v-if="showHachimi"
+        :src="hachimiSrc"
+        alt="哈基米像素宠物"
+        width="64"
+        height="64"
+        draggable="false"
+        class="pixel-pet-entity pixel-pet-hachimi"
+        :style="hachimiStyle"
+        title="点一点哈基米"
+        @click="clickHachimi"
+      />
+
+      <!-- Clawd (Claude Code terracotta buddy) -->
+      <canvas
+        v-if="showClawd"
+        ref="clawdCanvasRef"
+        :width="CLAWD_W"
+        :height="CLAWD_H"
+        class="pixel-pet-entity pixel-pet-clawd"
+        :style="clawdStyle"
+        title="点一点 Clawd"
+        @click="clickClawd"
+      />
+
+      <!-- Floating emotes -->
+      <span
+        v-if="showHachimi && hachimi.emote && hachimi.emoteTicks > 0"
+        class="pixel-pet-emote"
+        :style="emoteStyle(hachimi)"
+      >
+        {{ emoteSymbol(hachimi.emote) }}
+      </span>
+      <span
+        v-if="showClawd && clawd.emote && clawd.emoteTicks > 0"
+        class="pixel-pet-emote"
+        :style="emoteStyle(clawd)"
+      >
+        {{ emoteSymbol(clawd.emote) }}
+      </span>
+
+      <!-- Auto-hiding floating speech bubble -->
+      <div v-if="bubble.visible" class="pixel-pet-bubble" :style="bubbleStyle">
+        <span class="pixel-pet-speaker" :style="{ color: bubble.speakerColor }">{{ bubble.speaker }}</span>
+        <span>{{ bubble.text }}</span>
+      </div>
+
+      <!-- Minimalist corner micro-controls -->
+      <div class="pixel-micro-controls">
+        <button type="button" class="pixel-micro-btn" title="投喂小鱼干与 Token" @click="feedPets">♥</button>
+        <button type="button" class="pixel-micro-btn" title="切换显示模式（双宠 / 仅哈基米 / 仅 Clawd）" @click="cycleMode">
+          {{ modeShortLabel }}
+        </button>
+        <button type="button" class="pixel-micro-btn" title="收起底部像素宠物" @click="setCollapsed(true)">×</button>
+      </div>
+    </template>
+
     <button
-      v-if="collapsed"
+      v-else
       type="button"
-      class="pixel-pets-pill"
-      title="展开像素小窝（哈基米 & Clawd）"
+      class="pixel-micro-restore"
+      title="召唤底部像素宠物（哈基米 & Clawd）"
       @click="setCollapsed(false)"
     >
-      <span aria-hidden="true">🐾</span>
-      <span>小窝</span>
+      🐾
     </button>
-
-    <section v-else class="pixel-pets-dock">
-      <header class="pixel-pets-header">
-        <span class="pixel-pets-title">
-          <span class="pixel-pets-dot" />
-          像素小窝
-        </span>
-        <div class="pixel-pets-actions">
-          <button
-            type="button"
-            class="pixel-pets-btn"
-            title="切换显示模式（双宠 / 仅哈基米 / 仅 Clawd）"
-            @click="cycleMode"
-          >
-            {{ modeLabel }}
-          </button>
-          <button
-            type="button"
-            class="pixel-pets-btn pixel-pets-icon-btn"
-            title="投喂小鱼干与 Token"
-            aria-label="投喂小鱼干与 Token"
-            @click="feedPets"
-          >
-            ♥
-          </button>
-          <button
-            type="button"
-            class="pixel-pets-btn pixel-pets-icon-btn"
-            title="收起小窝"
-            aria-label="收起小窝"
-            @click="setCollapsed(true)"
-          >
-            −
-          </button>
-        </div>
-      </header>
-
-      <div class="pixel-pets-stage-wrap">
-        <canvas
-          ref="canvasRef"
-          :width="CANVAS_W"
-          :height="CANVAS_H"
-          class="pixel-pets-canvas"
-          title="点击宠物互动，点击空地召唤移动"
-          @click="handleCanvasClick"
-        />
-      </div>
-
-      <div class="pixel-pets-speech">
-        <span class="pixel-pets-speaker" :style="{ color: speakerColor }">{{ speaker }}</span>
-        <span class="pixel-pets-text">{{ speech }}</span>
-      </div>
-    </section>
   </div>
 </template>
 
 <style scoped>
-.pixel-pets-root {
+.pixel-roam-layer {
   position: fixed;
-  right: 18px;
-  bottom: 16px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 116px;
+  pointer-events: none;
   z-index: 40;
   font-family: var(--vp-font-family-base);
 }
 
-.pixel-pets-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-elv);
-  color: var(--vp-c-text-1);
-  font-size: 12px;
-  font-weight: 500;
+.pixel-pet-entity {
+  position: absolute;
+  pointer-events: auto;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
-  transition: border-color 0.2s, transform 0.2s;
+  user-select: none;
+  transform-origin: center bottom;
 }
 
-.pixel-pets-pill:hover {
-  border-color: var(--vp-c-brand-1);
-  transform: translateY(-1px);
-}
-
-.pixel-pets-dock {
-  width: 186px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-elv);
-  color: var(--vp-c-text-1);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-}
-
-.pixel-pets-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
-.pixel-pets-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--vp-c-text-2);
-}
-
-.pixel-pets-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #38bdf8;
-}
-
-.pixel-pets-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.pixel-pets-btn {
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-2);
-  border-radius: 5px;
-  padding: 1px 6px;
-  font-size: 11px;
-  line-height: 1.45;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-
-.pixel-pets-btn:hover {
-  color: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
-}
-
-.pixel-pets-icon-btn {
-  padding: 1px 5px;
-}
-
-.pixel-pets-stage-wrap {
-  border-radius: 6px;
-  border: 1px solid var(--vp-c-divider);
-  background: linear-gradient(180deg, rgba(13, 17, 26, 0.92), rgba(20, 27, 42, 0.94));
-  overflow: hidden;
-  display: flex;
-  justify-content: center;
-}
-
-.pixel-pets-canvas {
-  display: block;
-  width: 168px;
-  height: 54px;
-  cursor: pointer;
+.pixel-pet-clawd {
+  width: 48px;
+  height: 42px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-.pixel-pets-speech {
-  margin-top: 6px;
-  padding: 4px 6px;
-  border-radius: 5px;
-  border-left: 2px solid var(--vp-c-brand-1);
-  background: var(--vp-c-bg-soft);
-  font-size: 11px;
+.pixel-pet-hachimi {
+  width: 64px;
+  height: 64px;
+  image-rendering: auto;
+}
+
+.pixel-pet-emote {
+  position: absolute;
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.pixel-pet-bubble {
+  position: absolute;
+  pointer-events: none;
+  max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(139, 92, 246, 0.72);
+  background: rgba(20, 24, 36, 0.9);
+  color: #f8fafc;
+  font-size: 11.5px;
   line-height: 1.4;
-  color: var(--vp-c-text-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
   word-break: break-word;
 }
 
-.pixel-pets-speaker {
+.pixel-pet-speaker {
   font-weight: 600;
   margin-right: 2px;
 }
 
-@media (max-width: 640px) {
-  .pixel-pets-root {
-    right: 12px;
-    bottom: 12px;
-  }
+.pixel-micro-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.pixel-micro-controls:hover {
+  opacity: 1;
+}
+
+.pixel-micro-btn {
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-text-2);
+  border-radius: 999px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 20px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.pixel-micro-btn:hover {
+  color: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+}
+
+.pixel-micro-restore {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  pointer-events: auto;
+  opacity: 0.45;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-elv);
+  border-radius: 999px;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  line-height: 26px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.pixel-micro-restore:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+  border-color: var(--vp-c-brand-1);
 }
 </style>
