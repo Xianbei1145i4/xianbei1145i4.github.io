@@ -3,16 +3,26 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 
 type PetKind = 'clawd' | 'hachimi'
 type PetBehavior = 'idle' | 'walk' | 'sleep' | 'happy'
-type PetPose = 'idle0' | 'idle1' | 'walk0' | 'walk1' | 'happy' | 'sleep'
+type PetPose =
+  | 'idle0'
+  | 'idle1'
+  | 'scratch0'
+  | 'scratch1'
+  | 'walk0'
+  | 'walk1'
+  | 'happy'
+  | 'sleep0'
+  | 'sleep1'
 type EmoteKind = 'heart' | 'star' | 'spark' | 'zzz'
 type ViewMode = 0 | 1 | 2 // 0 = both, 1 = hachimi only, 2 = clawd only
 
 const STORAGE_COLLAPSED = 'xianbei-pixel-pets-collapsed'
 const STORAGE_MODE = 'xianbei-pixel-pets-mode'
 
-const PET_W = 48
-const PET_H = 42
-const PX_SCALE = 3
+const CLAWD_W = 48
+const CLAWD_H = 42
+const HACHIMI_W = 64
+const HACHIMI_H = 64
 const MARGIN_X = 16
 const RIGHT_CLEARANCE = 96
 const HAPPY_TICKS = 11
@@ -27,222 +37,392 @@ const CLAWD_PALETTE: Record<string, string> = {
   Z: '#94A3B8'
 }
 
-const HACHIMI_PALETTE: Record<string, string> = {
-  U: '#8EA8FF',
-  V: '#A78BFA',
-  B: '#7C5CE6',
-  I: '#F4A7D6',
-  W: '#F0F9FF',
-  C: '#67E8F9',
-  R: '#E84A5F',
-  Y: '#FFD147',
-  D: '#2B2440',
-  Z: '#94A3B8'
+const CLAWD_SPRITES: Record<string, string[]> = {
+  idle0: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO.OO..OO.OO..',
+    '..SS.SS..SS.SS..'
+  ],
+  idle1: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OEEOOOOOOEEO..',
+    'OOOOOOOOOOOOOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO.OO..OO.OO..',
+    '..SS.SS..SS.SS..'
+  ],
+  walk0: [
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '.OO..OO..OO..OO.',
+    '.SS..OO..OO..SS.',
+    '.....SS..SS.....'
+  ],
+  walk1: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OOEOOOOOOEOO..',
+    'OOOOEOOOOOOEOOOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '..OO..OO.OO..OO.',
+    '..SS.........SS.'
+  ],
+  happy: [
+    '.......MM.......',
+    '......MMMM......',
+    'OOHHHHHHHHHHHHOO',
+    'OOOOOOOOOOOOOOOO',
+    '..OEOOOOOOOEOO..',
+    '..EOEOOOOOEOEO..',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '.OO.OO....OO.OO.',
+    '.SS.SS....SS.SS.',
+    '................',
+    '................'
+  ],
+  sleep0: [
+    '...........ZZZ..',
+    '............Z...',
+    '...........ZZZ..',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..HHHHHHHHHHHH..',
+    '..OOOOOOOOOOOO..',
+    '..OEEOOOOOOEEO..',
+    'OOOOOOOOOOOOOOOO',
+    '..OOOOOOOOOOOO..',
+    '..SSSSSSSSSSSS..',
+    '...SS.SS.SS.SS..'
+  ]
 }
 
-const SPRITES: Record<PetKind, Record<PetPose, string[]>> = {
-  clawd: {
-    idle0: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO.OO..OO.OO..',
-      '..SS.SS..SS.SS..'
+const HACHIMI_ONEKO: Record<string, string[]> = {
+    idle0:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '............K.......K...........',
+      '...........KWK.....KWK..........',
+      '...........KWWK...KWWK..........',
+      '..........KWWWK...KWWWK.........',
+      '..........KWWWWK.KWWWWK.........',
+      '.........KWWWWWKKKWWWWWK........',
+      '.........KWWWWWWWWWWWWWK........',
+      '.........KWWWKWWWWWKWWWK........',
+      '.........KWWWKWWWWWKWWWK........',
+      '.........KWWWKWWWWWKWWWK........',
+      '.........KWWWWWWWWWWWWWK........',
+      '.........KWKKKWWKWWKKKWK........',
+      '..........KWWWWWWWWWWWK.........',
+      '...........KWWWWWWWWWK..........',
+      '............KKKWWWKKK...........',
+      '..............KWWWK.............',
+      '.............KWWWWWK............',
+      '............KWWWWWWWK...........',
+      '...........KWWWWWWWWWK..........',
+      '........KK.KWWWWWWWWWK.KK.......',
+      '.......KWWKKWWWWKWWWWKKWWK......',
+      '......KWWWWKKWWWKWWWKKWWWWK.....',
+      '......KWWWWWKWWWKWWWKWWWWWK.....',
+      '......KKKWWWKWWWKWWWKWWWKKKKKKK.',
+      '.....KKWWWWWKWWKKKWWKWWWWWKWWWWK',
+      '.....KKKKKKKKKKK.KKKKKKKKKKKKKK.',
+      '................................',
+      '................................'
     ],
-    idle1: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OEEOOOOOOEEO..',
-      'OOOOOOOOOOOOOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO.OO..OO.OO..',
-      '..SS.SS..SS.SS..'
+    scratch0:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '.............K..................',
+      '............KWK.................',
+      '.....K......KWWK................',
+      '....KWK.....KWWWK...............',
+      '....KWWK...KWWWWWK..............',
+      '....KWWWK..KWWWWWWK.............',
+      '....KWWWWKKWWWWWWWWK............',
+      '....KWWWWWWWWWWWWWWK............',
+      '.....KWWWWWWWWWWWWWWK...........',
+      '.....KWWWWWWWWWKWWWWK...........',
+      '.....KWWWWWWWKKWWWWWK...........',
+      '.....KWWWWWWKWWWWWWK............',
+      '.....KKKKWWWWWWKKWWKKKKKKK......',
+      '.....KWWWWWWWKKWWWWKKWWWWWK.....',
+      '.....KKKKWKWWWKKKKKKWWWWWWWK....',
+      '......KKWWWWWKKKWWWWWWWWWWWK....',
+      '........KKKKKWWKKWWWKWWWWWWK....',
+      '...........KWWWWWKKKWKWWWWWK....',
+      '........KK.KWWWWWWWWWKWWWWWK....',
+      '.......KWWKKWWWWKWWWWKWWWWWK....',
+      '......KWWWWKKWWWKWWWKKWWWWK.....',
+      '......KWWWWWKWWWKWWWKWWWWWK.....',
+      '......KKKWWWKWWWKWWWKWWKKKKKKKK.',
+      '.....KKWWWWWKWWKKKWWKKKKWWWWWWWK',
+      '.....KKKKKKKKKKK.KKKKKKKKKKKKKK.',
+      '................................',
+      '................................'
     ],
-    walk0: [
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '.OO..OO..OO..OO.',
-      '.SS..OO..OO..SS.',
-      '.....SS..SS.....'
+    scratch1:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '.........KK.....................',
+      '.........KWKK...................',
+      '.........KWWWKK.................',
+      '.........KWWWWWK................',
+      '.........KWWWWWWKK..............',
+      '..KKKK...KWWWWWWWWK.KK..........',
+      '..KWWWKKKKWWWWWWWWWKKWK.........',
+      '...KWWWWWWWWWWWWWWWKKWK.........',
+      '...KWWWWWWWWWKWWWWWKKWK.........',
+      '....KWWWWWWWKWWWWWWKKWKK........',
+      '.....KWWWWWKWWWWWWWKKWWWK.......',
+      '.....KWWWWWKWWKKWWWKKWWWWK......',
+      '.....KKKKWWWWKWWWWWKKWWWWWK.....',
+      '.....KWWWWWWWWWWWWK.KKWWWWWK....',
+      '.....KKKKWKWWWWWWWK..KWWWWWK....',
+      '......KKWWWWWKKWWWWKKKWWWWWK....',
+      '........KKKKKWWWWWWWKWWWWWWK....',
+      '...........KWWWWWWWWWKWWWWWK....',
+      '........KK.KWWWWWWWWWKWWWWWK....',
+      '.......KWWKKWWWWKWWWWKWWWWKK....',
+      '......KWWWWKKWWWKWWWKKWWWWK.....',
+      '......KWWWWWKWWWKWWWKWWWWK......',
+      '......KKKWWWKWWWKWWWKWWKKKKKKKK.',
+      '.....KKWWWWWKWWKKKWWKKKKWWWWWWWK',
+      '.....KKKKKKKKKKK.KKKKKKKKKKKKKK.',
+      '................................',
+      '................................'
     ],
-    walk1: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OOEOOOOOOEOO..',
-      'OOOOEOOOOOOEOOOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '..OO..OO.OO..OO.',
-      '..SS.........SS.'
+    walk0:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      'KKK.......................K.....',
+      'KWWK.....................KK.....',
+      'KWWKK...................KWK.....',
+      '.KWWWK.................KWWK.....',
+      '..KWWWK...............KWWWK.....',
+      '...KWWWK............KKWWWWKK....',
+      '....KWWWKK.........KWWWWWWWWK...',
+      '....KWWWWWKKK.....KKWWWWWWKWWK..',
+      '....KWWWWWWWWKK...KWWWWWWWKWWK..',
+      '...KWWWWWWWWWWWK.KWWWWWWWWKWWK..',
+      '...KWWWWWWWWWWWWKKWWWWWWWWWWWWK.',
+      '...KWWWWWWWWWWWWWWWWWWKKKKWWWWK.',
+      '...KWWWWWWWWWWWWWWWWWWWWWWWWWWK.',
+      '...KWWWWWWWWWWWWWWWWWWWWWWWWWK..',
+      '..KWWWWWWWWWWWWWWWWWWWWWWKKKK...',
+      '..KWWWWWWWWWKWWWWWWWWWWKK.......',
+      'KKWWWWWWWWKKWWWWWWWWWWWKK.......',
+      'KWWWWWWKKKWWWWWWWWWWWWWWKK......',
+      'KWWKKKKWWKKKWWWWWWWKKWWWWKK.....',
+      'KWKKWKKKK..KKKKKKKKKWKWWWWWK....',
+      'KKKWK.............KKKWKKWWWWK...',
+      '..KK.................KWWKKWWWK..',
+      '......................KK..KKK...',
+      '................................',
+      '................................',
+      '................................'
     ],
-    happy: [
-      '.......MM.......',
-      '......MMMM......',
-      'OOHHHHHHHHHHHHOO',
-      'OOOOOOOOOOOOOOOO',
-      '..OEOOOOOOOEOO..',
-      '..EOEOOOOOEOEO..',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '.OO.OO....OO.OO.',
-      '.SS.SS....SS.SS.',
-      '................',
-      '................'
+    walk1:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '............KKK.................',
+      '..........KKWWWKK...............',
+      '........KKWWWWWWWKK.............',
+      '.......KWWWWWWWWWWWK............',
+      '.......KWWWWWWWWWWWWK...........',
+      '......KWWWWWWWWWWWWWWK......KK..',
+      '.....KWWWWWWWWWWWWWWWK.....KWK..',
+      '....KWWWWWWWWWWWWWWWWWK..KKWWK..',
+      '...KWWKWWWWWWWWKWWWWWWKKKWWWK...',
+      '..KWWWKKWWWWWWWWKWWWWKWWWWWWK...',
+      '.KWWWK.KWWWWWWWWKWWWWWWWWWWWK...',
+      '.KWWK..KWWWWWWWWWKWWWWWWWWWWWK..',
+      'KWWK..KWWWWWWWWWWKWWWWWWWWWKWWK.',
+      'KWK..KWWWWWWWWWWWKWWWWWWWWWKWWK.',
+      'KK....KWWWWWWWWWKWWWWKKKWWWKWWK.',
+      '.......KWWWWWWWWKWWWKWWKKKWWWWKK',
+      '.......KWWWWWWKKWKWWWWWWWWWWWWWK',
+      '.......KKWWKKKKWKWWWWWWWWWWWWWK.',
+      '.......KKWWKWWWKWWWWWWKKWWWWWK..',
+      '......KWWKWWKKKWWWWWKKK.KKKKK...',
+      '......KWKKWWKWWWWWKKWK..........',
+      '......KK..KWKKKKKKWWK...........',
+      '..........KKK...KWWK............',
+      '...........KK...KKK.............',
+      '................................',
+      '................................'
     ],
-    sleep: [
-      '...........ZZZ..',
-      '............Z...',
-      '...........ZZZ..',
-      '................',
-      '................',
-      '................',
-      '................',
-      '..HHHHHHHHHHHH..',
-      '..OOOOOOOOOOOO..',
-      '..OEEOOOOOOEEO..',
-      'OOOOOOOOOOOOOOOO',
-      '..OOOOOOOOOOOO..',
-      '..SSSSSSSSSSSS..',
-      '...SS.SS.SS.SS..'
-    ]
-  },
-  hachimi: {
-    idle0: [
-      '................',
-      '................',
-      '....U.......U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      '...UUUUUUUUUUUU.',
-      '...VVVRVVVVVRVV.',
-      'I..VVVYVVVVVYVV.',
-      'V..VVIVVVVVVVIV.',
-      '.VVVVVVVVVVVVVV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '...VV.VV..VV.VV.',
-      '...BB.BB..BB.BB.'
+    happy:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '.....G....................G.....',
+      '......G.....K.......K....G......',
+      '.......G...KWK.....KWK..G.......',
+      '........G..KWWK...KWWK..........',
+      '.GG.......KWWWK...KWWWK......GG.',
+      '...GG.....KWWWWK.KWWWWK....GG...',
+      '.....GG..KWWWWWKKKWWWWWK.GG.....',
+      '.........KWWWWWWWWWWWWWK........',
+      '.........KWWWKWWWWWKWWWK........',
+      'GGGG.....KWWWKWWWWWKWWWK...GGGG.',
+      '.........KWWWKWWWWWKWWWK........',
+      '.........KWWWWWWWWWWWWWK........',
+      '.........KWKKKWWKWWKKKWK........',
+      '..........KWWWWWWWWWWWK.........',
+      '...........KWWWWWWWWWK..........',
+      '............KKKWWWKKK....K......',
+      '..............KWWWK.....KWK.....',
+      '.............KWWWWWK...KWWK.....',
+      '............KWWWWWWWK.KWWK......',
+      '...........KWWWWWWWWWKWWK.......',
+      '........KK.KWWWWWWWWWKWKK.......',
+      '.......KWWKKWWWWKWWWWKKWWK......',
+      '......KWWWWKKWWWKWWWKKWWWWK.....',
+      '......KWWWWWKWWWKWWWKWWWWWK.....',
+      '......KKKWWWKWWWKWWWKWWWKKK.....',
+      '.....GKWWWWWKWWKKKWWKWWWWWKG....',
+      '.....GKKKKKKKKKK.KKKKKKKKKKG....',
+      '................................',
+      '................................'
     ],
-    idle1: [
-      '................',
-      '................',
-      '................',
-      '....U.......U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      'I..UUUUUUUUUUUU.',
-      'V..VVDDVVVVDDVV.',
-      '.VVVVIVVVVVVVIV.',
-      '...VVVVVVVVVVVV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '...VV.VV..VV.VV.',
-      '...BB.BB..BB.BB.'
+    sleep0:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '........KKKKKK..................',
+      '........WWWWKW....KKKK..........',
+      '..........KKW.....WWKW..........',
+      '..........KW.......KW..KK.......',
+      '........KKKKKK....KKKKKWK.......',
+      '........WWWWWW.K..WWWKKWK.......',
+      '..............KKK....KWWWK......',
+      '...........KKKKWKKKKKKWWWKK.....',
+      '.........KKWWKWWWKWWKWWWWKWK....',
+      '........KWWWWKWWWWKKWWWWWWKWK...',
+      '.......KWWWWKWWWWWWWWWWWWWWKK...',
+      '.......KWWWWKWWWWWWWWWWWWWWKK...',
+      '.......KWWWWKWWWWWWWWWWWWWWKKK..',
+      '......KWWWWWKWWWWWWWWWWWWKWKWK..',
+      '......KWWWWWWKWKKKWWWWWWKWWKWK..',
+      '......KWWWWWWKWWWWKKWWWKWWWKWKK.',
+      '......KWWWWWWWKWWWWWKWWWWWKWKWK.',
+      '......KWWWWWWWWKWWWWWWKWKKWKKWK.',
+      '.......KWWWWWWWWKKKKKKKKWWKKWWK.',
+      '........KKKKKKWWWWWWKKKKWWKWWKK.',
+      '.............KKKKKKKK..KKKKKKK..',
+      '................................',
+      '................................'
     ],
-    walk0: [
-      '................',
-      '....U.......U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      '...UUUUUUUUUUUU.',
-      'I..VVVRVVVVVRVV.',
-      'V..VVVYVVVVVYVV.',
-      '.VVVVIVVVVVVVIV.',
-      '...VVVVVVVVVVVV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '..VV..VV..VV..VV',
-      '..BB..VV..VV..BB',
-      '......BB..BB....'
-    ],
-    walk1: [
-      '................',
-      '................',
-      '....U.......U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      '...UUUUUUUUUUUU.',
-      '...VVVRVVVVVRVV.',
-      '...VVVYVVVVVYVV.',
-      'I..VVIVVVVVVVIV.',
-      '.VVVVVVVVVVVVVV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '...VV..VV.VV..VV',
-      '...BB.........BB'
-    ],
-    happy: [
-      '.......YY.......',
-      '....U.YYYY..U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      'I..UUUUUUUUUUUU.',
-      'V..VVVDVVVVVDVV.',
-      '.VVVVDVDVVVDVDV.',
-      '...VVIVVVVVVVIV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '..VV.VV....VV.VV',
-      '..BB.BB....BB.BB',
-      '................',
-      '................'
-    ],
-    sleep: [
-      '...........ZZZ..',
-      '............Z...',
-      '...........ZZZ..',
-      '................',
-      '................',
-      '....U.......U.C.',
-      '...UIU.....UICWC',
-      '...UUUUUUUUUUUC.',
-      '...UUUUUUUUUUUU.',
-      'I..VVDDVVVVDDVV.',
-      '.VVVVIVVVVVVVIV.',
-      '...IIIIIIIIIIII.',
-      '...BBBBBBBBBBBB.',
-      '....BB.BB.BB.BB.'
+    sleep1:
+    [
+      '................................',
+      '................................',
+      '................................',
+      '......KKKKKKK...................',
+      '......WWWWWKW...................',
+      '........K.KW....................',
+      '........WKW.....................',
+      '........KWK.....KKKKK...........',
+      '.......KW.W.....WWWKW...........',
+      '......KKKKKKK.....KW............',
+      '......WWWWWWW...KKKKK...........',
+      '................WWWWW...........',
+      '........................K.......',
+      '.......................KWK......',
+      '................K.....KWWK......',
+      '...............KWK...KWWWK......',
+      '..............KWWKKKKKWWWKK.....',
+      '...........KKKWWWWKWKWWWWKWK....',
+      '.........KKWWKWWWWWKKWWWWWKWK...',
+      '........KWWWKWWWWWWWWWWWWWWKK...',
+      '........KWWWKWWWWWWWWWWWWWWKK...',
+      '.......KWWWWKWWWWWWWWWWWWWWKKK..',
+      '......KWWWWWKWWWWWWWWWWWWWKKWK..',
+      '......KWWWWWWKWKKWWWWWWWKKWKWK..',
+      '......KWWWWWWKWWWKKKWWWKWWWKWKK.',
+      '......KWWWWWWWKWWWWWKWWWWWKWKWK.',
+      '......KWWWWWWWWKWWWWWWKWKKWKKWK.',
+      '.......KWWWWWWWWKKKKKKKKWWKKWWK.',
+      '........KKKKKKWWWWWWKKKKWWKWWKK.',
+      '.............KKKKKKKK..KKKKKKK..',
+      '................................',
+      '................................'
     ]
   }
-}
 
 const HACHIMI_QUOTES = [
-  '哼，看笔记要认真记，别光戳本小姐的猫耳！',
+  '哼，看笔记要认真记，别光挠本小姐的耳朵！',
   '喵……才不是专门蹲在网页底边陪你刷题的！',
-  '额度用完了？接下来替你干活的是——哈基米！',
+  '额度用完了？接下来替你巡逻的是——哈基米！',
   '命令别只会复制粘贴，参数原理搞清楚了没？',
   '代码跑不通先看日志再抓狂，笨蛋。'
 ]
@@ -250,7 +430,7 @@ const HACHIMI_QUOTES = [
 const CLAWD_QUOTES = [
   '*boop* 正在网页底边散步思考人生...',
   '只要不删库，今天也是和平的一天！',
-  '旁边的蓝紫方块猫嘴超硬，但干活挺靠谱的。',
+  '旁边的蓝紫小猫嘴超硬，但抓 Bug 挺靠谱的。',
   '0 errors, 0 warnings · 摸鱼巡逻中',
   'Ctrl+C 救不了的问题，去喝口水再回来？'
 ]
@@ -258,7 +438,7 @@ const CLAWD_QUOTES = [
 const DUO_QUOTES = [
   '哈基米：看路啊橘方块！ / Clawd：*beep*',
   '双宠底边值班中：小鱼干管够，Token 也管够。',
-  'Clawd 递来一杯热茶，哈基米别过脸收下了。'
+  'Clawd 递来一杯热茶，哈基米晃晃尾巴收下了。'
 ]
 
 interface PetReactive {
@@ -304,8 +484,8 @@ const bubble = reactive<{
 
 const clawd = reactive<PetReactive>({
   kind: 'clawd',
-  width: PET_W,
-  height: PET_H,
+  width: CLAWD_W,
+  height: CLAWD_H,
   walkSpeed: 2.8,
   behavior: 'idle',
   x: 120,
@@ -321,9 +501,9 @@ const clawd = reactive<PetReactive>({
 
 const hachimi = reactive<PetReactive>({
   kind: 'hachimi',
-  width: PET_W,
-  height: PET_H,
-  walkSpeed: 3.2,
+  width: HACHIMI_W,
+  height: HACHIMI_H,
+  walkSpeed: 3.6,
   behavior: 'idle',
   x: 780,
   targetX: 780,
@@ -347,7 +527,7 @@ const modeShortLabel = computed(() => {
 
 const hachimiStyle = computed(() => ({
   left: `${Math.round(hachimi.x)}px`,
-  bottom: '2px',
+  bottom: '-2px',
   transform: `translateY(${-Math.round(hachimi.hopY)}px)`
 }))
 
@@ -363,7 +543,7 @@ const bubbleStyle = computed(() => {
   const centerX = anchor.x + anchor.width * 0.5
   const maxLeft = Math.max(12, viewportW.value - approxW - 12)
   const left = Math.max(12, Math.min(maxLeft, centerX - approxW * 0.5))
-  const bottom = anchor.height + anchor.hopY + 12
+  const bottom = anchor.height + anchor.hopY + 10
   return {
     left: `${Math.round(left)}px`,
     bottom: `${Math.round(bottom)}px`,
@@ -422,7 +602,7 @@ function emoteStyle(pet: PetReactive) {
   const floatUp = (10 - Math.min(10, pet.emoteTicks)) * 0.7
   return {
     left: `${Math.round(pet.x + pet.width * 0.5 - 8)}px`,
-    bottom: `${Math.round(pet.height + pet.hopY + 4 + floatUp)}px`,
+    bottom: `${Math.round(pet.height + pet.hopY + 2 + floatUp)}px`,
     color: emoteColor(pet.emote)
   }
 }
@@ -445,8 +625,11 @@ function showSpeech(
 
 function resolvePose(pet: PetReactive): PetPose {
   if (pet.behavior === 'happy') return 'happy'
-  if (pet.behavior === 'sleep') return 'sleep'
+  if (pet.behavior === 'sleep') return Math.floor(pet.animTick / 6) % 2 === 0 ? 'sleep0' : 'sleep1'
   if (pet.behavior === 'walk') return Math.floor(pet.animTick / 2) % 2 === 0 ? 'walk0' : 'walk1'
+  if (pet.kind === 'hachimi') {
+    return pet.animTick % 28 >= 20 ? (pet.animTick % 2 === 0 ? 'scratch0' : 'scratch1') : 'idle0'
+  }
   return pet.animTick % 18 >= 15 ? 'idle1' : 'idle0'
 }
 
@@ -456,27 +639,43 @@ function drawPetCanvas(pet: PetReactive, force = false) {
   if (!canvas || collapsed.value || !isVisible) return
 
   const pose = resolvePose(pet)
-  const renderKey = `${pose}:${pet.flipX ? 1 : 0}`
+  const effectiveFlip = pet.kind === 'hachimi' && pose !== 'sleep0' && pose !== 'sleep1' && pet.flipX
+  const renderKey = `${pose}:${effectiveFlip ? 1 : 0}`
   if (!force && lastRenderKeys[pet.kind] === renderKey) return
   lastRenderKeys[pet.kind] = renderKey
 
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, PET_W, PET_H)
 
-  const rows = SPRITES[pet.kind][pose]
-  const palette = pet.kind === 'clawd' ? CLAWD_PALETTE : HACHIMI_PALETTE
+  if (pet.kind === 'clawd') {
+    ctx.clearRect(0, 0, CLAWD_W, CLAWD_H)
+    const rows = CLAWD_SPRITES[pose === 'sleep1' ? 'sleep0' : pose === 'scratch0' ? 'idle0' : pose === 'scratch1' ? 'idle1' : pose] || CLAWD_SPRITES.idle0
+    for (let y = 0; y < rows.length; y++) {
+      const row = rows[y]
+      for (let x = 0; x < row.length; x++) {
+        const sym = row[x]
+        if (sym === '.') continue
+        const color = CLAWD_PALETTE[sym]
+        if (!color) continue
+        ctx.fillStyle = color
+        ctx.fillRect(x * 3, y * 3, 3, 3)
+      }
+    }
+    return
+  }
+
+  ctx.clearRect(0, 0, HACHIMI_W, HACHIMI_H)
+  const rows = HACHIMI_ONEKO[pose] || HACHIMI_ONEKO.idle0
   for (let y = 0; y < rows.length; y++) {
     const row = rows[y]
     const len = row.length
+    const furColor = y < 15 ? '#A5B4FC' : y < 24 ? '#C4B5FD' : '#F0C6FF'
     for (let x = 0; x < len; x++) {
-      const sym = row[pet.flipX ? len - 1 - x : x]
+      const sym = row[effectiveFlip ? len - 1 - x : x]
       if (sym === '.') continue
-      const color = palette[sym]
-      if (!color) continue
-      ctx.fillStyle = color
-      ctx.fillRect(x * PX_SCALE, y * PX_SCALE, PX_SCALE, PX_SCALE)
+      ctx.fillStyle = sym === 'K' ? '#241C42' : sym === 'G' ? '#FDE047' : furColor
+      ctx.fillRect(x * 2, y * 2, 2, 2)
     }
   }
 }
@@ -525,7 +724,7 @@ function stepPet(pet: PetReactive) {
       if (pet.kind === 'hachimi') {
         pet.flipX = dir < 0
       }
-      pet.hopY = Math.floor(pet.animTick / 2) % 2 === 1 ? 1.5 : 0
+      pet.hopY = pet.kind === 'clawd' && Math.floor(pet.animTick / 2) % 2 === 1 ? 1.5 : 0
     }
     return
   }
@@ -533,7 +732,7 @@ function stepPet(pet: PetReactive) {
   if (pet.behavior === 'sleep') {
     pet.hopY = 0
     pet.ticksRemaining--
-    if (pet.ticksRemaining % 14 === 13) {
+    if (pet.kind === 'clawd' && pet.ticksRemaining % 14 === 13) {
       pet.emote = 'zzz'
       pet.emoteTicks = 9
     }
@@ -559,9 +758,12 @@ function stepPet(pet: PetReactive) {
       pet.ticksRemaining = 90
     } else if (roll < 84) {
       pet.behavior = 'sleep'
+      pet.hopY = 0
       pet.ticksRemaining = 36 + Math.floor(Math.random() * 30)
-      pet.emote = 'zzz'
-      pet.emoteTicks = 10
+      if (pet.kind === 'clawd') {
+        pet.emote = 'zzz'
+        pet.emoteTicks = 10
+      }
     } else {
       pet.behavior = 'idle'
       pet.ticksRemaining = 20 + Math.floor(Math.random() * 22)
@@ -740,13 +942,13 @@ onUnmounted(() => {
 <template>
   <div class="pixel-roam-layer" aria-label="桌面像素宠物">
     <template v-if="!collapsed">
-      <!-- Hachimi (16x14 geometric flat-pixel cat mascot matching Clawd) -->
+      <!-- Hachimi (classic 32x32 oneko cat mascot in Gemini palette) -->
       <canvas
         v-if="showHachimi"
         ref="hachimiCanvasRef"
-        :width="PET_W"
-        :height="PET_H"
-        class="pixel-pet-entity pixel-pet-canvas"
+        :width="HACHIMI_W"
+        :height="HACHIMI_H"
+        class="pixel-pet-entity pixel-pet-hachimi"
         :style="hachimiStyle"
         title="点一点哈基米"
         @click="clickHachimi"
@@ -756,9 +958,9 @@ onUnmounted(() => {
       <canvas
         v-if="showClawd"
         ref="clawdCanvasRef"
-        :width="PET_W"
-        :height="PET_H"
-        class="pixel-pet-entity pixel-pet-canvas"
+        :width="CLAWD_W"
+        :height="CLAWD_H"
+        class="pixel-pet-entity pixel-pet-clawd"
         :style="clawdStyle"
         title="点一点 Clawd"
         @click="clickClawd"
@@ -828,7 +1030,14 @@ onUnmounted(() => {
   transform-origin: center bottom;
 }
 
-.pixel-pet-canvas {
+.pixel-pet-hachimi {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pixel-pet-clawd {
   width: 48px;
   height: 42px;
   image-rendering: pixelated;
